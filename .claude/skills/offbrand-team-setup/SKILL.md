@@ -5,46 +5,79 @@ description: Set up an Off+Brand project's hosting on the team's Cloudflare acco
 
 # Off+Brand team setup
 
-Off+Brand projects are hosted on the team's Cloudflare account at `https://<name>.itsoffbrand.dev`. A creator Worker at `https://new.itsoffbrand.dev` makes each project, so nobody needs a Cloudflare login. The project is always named after its GitHub repo in `itsoffbrand`.
+Off+Brand projects are hosted on the team's Cloudflare account at `https://<name>.itsoffbrand.dev`. The creator at `https://new.itsoffbrand.dev` makes each project, so nobody needs a Cloudflare login. The project is named after its GitHub repo in `itsoffbrand`, which `team:create` names after the folder.
 
-Check `team.config.json` exists first. Without it, use `pnpm connect` instead (see `docs/hosting.md`).
+There is exactly one step you can't do: the person signs in on the creator page with a code sent to their `@itsoffbrand.com` email and presses **Create**. Everything else is commands.
+
+## Before you start
+
+Stop at the first check that fails, and tell the person what to do.
+
+| Check | Command | If it fails |
+|---|---|---|
+| It's a team project | `test -f team.config.json` | Not a team project. Use `pnpm connect` (see `docs/hosting.md`), not this skill |
+| Dependencies are installed | `test -d node_modules` | Run `pnpm i`. Never `bun install` |
+| GitHub login | `gh auth status` | Ask the person to run `gh auth login`. Don't work around it |
+| On main, or no git repo yet | `git branch --show-current` | `git switch main` |
+| Nothing uncommitted | `git status --porcelain` | Ask whether to commit it. Setup commits only its own two config files |
+| Folder name | `basename "$PWD"` | Lowercase letters, digits and hyphens only. Ask before renaming |
 
 ## Steps
 
-1. **Check the project builds:** `pnpm check`. Fix what it reports before going further.
-2. **Run the setup:** `pnpm team:create --json`. It:
-   - creates `itsoffbrand/<folder name>` with `gh` and pushes, if there's no repo yet
-   - writes `project.config.json` and `wrangler.jsonc`, commits only those two files, and pushes `main`
-   - looks up the repo's ID and returns the creator link as `creatorUrl`
-3. **Hand the link to the person.** Opening `creatorUrl` means signing in with an `@itsoffbrand.com` email code and pressing **Create**. You can't do this step: the code goes to their inbox. Give them the link and wait for them to say it's done.
-4. **Wait for the deploy:** `pnpm check:live --timeout 5m`. It passes once `https://<name>.itsoffbrand.dev` serves this commit. The first build takes about a minute.
-5. **Get the loader:** the `pnpm dev` index page shows it. Tell the person to paste it into the site's custom code in Webflow.
+1. **Run the setup:**
+   ```bash
+   pnpm team:create --json
+   ```
+   It runs `pnpm check`, creates the private repo `itsoffbrand/<folder>` if there isn't one, writes and pushes `project.config.json` and `wrangler.jsonc`, and returns the creator link. It doesn't wait. It takes about 30 seconds.
+2. **Hand over the link.** Give the person `creatorUrl` and these words: "Open this, enter the code sent to your @itsoffbrand.com email, and press Create. Tell me when it says Created." Then wait for their answer. Don't open the link yourself, and don't poll while waiting.
+3. **Wait for the deploy:**
+   ```bash
+   pnpm check:live --timeout 10m
+   ```
+   It passes once `https://<name>.itsoffbrand.dev` serves this commit. The first build takes about a minute after Create. Exit code `1` with `live/*` findings means the build failed: send the person the build log link from step 1.
+4. **Get the loader:**
+   ```bash
+   pnpm loader
+   ```
+   It prints the full loader script. Tell the person to paste it into Webflow under **Site settings > Custom code > Head**, replacing any loader that's already there, then publish the site.
+5. **Report:** the live URL, the branch preview pattern and the build log, from `links` in step 1's JSON, plus the loader.
 
-The `pnpm dev` page does steps 2 to 4 with one button: **Off+Brand team**, then **Create**. Suggest it to people who'd rather click.
+## If the person would rather do it themselves
 
-## Reading the JSON
+Tell them to run this in the project folder. It does steps 1 to 4 one after the other, opens the creator, waits until they press Create, then waits for the deploy and copies the loader to the clipboard:
 
-- `ok: true`: `creatorUrl`, `deployUrl` and `links` (live bundle, build manifest, branch preview pattern, build log) are set. Report the links.
-- `ok: false`: `message` says what to fix. Common ones:
+```bash
+pnpm team:create
+```
+
+The `pnpm dev` page does the same with one button: **Connect a host > Off+Brand team > Create**.
+
+## Reading step 1's JSON
+
+- `ok: true`: `creatorUrl`, `deployUrl` and `links` are set.
+- `ok: false`: `message` says what to fix. `check` has the end of `pnpm check`'s output when that's what failed.
 
 | Message says | Do this |
 |---|---|
-| `gh auth login` | Ask the person to run `gh auth login`. Don't work around it |
+| pnpm check found problems | Fix what `check` lists, commit, run step 1 again |
+| `gh auth login` | Ask the person to run `gh auth login` |
 | isn't in github.com/itsoffbrand | The repo is somewhere else. Ask whether to move it to the org. Don't change `origin` yourself |
-| You're on "<branch>" | `git switch main`, then run it again |
+| You're on "<branch>" | `git switch main`, then run step 1 again |
 | can't be a project name | The repo or folder name needs lowercase letters, digits and hyphens. Ask before renaming |
 | already connected to | It's on another host. Only switch with the person's say-so: `pnpm connect cloudflare --team --yes` |
-| couldn't push | Usually main is behind. `git pull --rebase`, then run it again |
+| couldn't push | Usually main is behind. `git pull --rebase`, then run step 1 again |
 
-If the creator page refuses, it says why. A taken name means renaming the repo. The same person can retry a failed attempt, and it picks up where it stopped.
+If the creator page refuses, the person will see why. A taken name means renaming the repo. The same person can retry a failed attempt, and the retry picks up where it stopped: run step 1 again for a fresh link.
 
 ## After setup
 
-- Push `main` to deploy. Push a branch for a preview at `https://<branch>-<name>.ob-ops.workers.dev`.
-- `pnpm check:live` after each push confirms what's live.
+- Push `main` to deploy. Push a branch for a preview at `https://<branch>-<name>.ob-ops.workers.dev`, and use it on staging with `?js=<preview url>`.
+- `pnpm check:live` after each push confirms what's live. For a branch: `pnpm check:live --url <preview url>`.
 
 ## Don't
 
 - Run `wrangler login`, create Cloudflare tokens, or ask the person for one. The team flow never needs them.
+- Run `pnpm team:create` without `--json` yourself. It waits up to 15 minutes for a browser click you can't see.
+- Look up `<name>.itsoffbrand.dev` with `curl`, `dig` or a browser before it's live. Your computer would remember "not found" for 30 minutes. `pnpm check:live` and `pnpm loader` know how to avoid that.
 - Edit `routes` in `wrangler.jsonc`. A build that routes another `*.itsoffbrand.dev` host fails on purpose, because it would take another project's domain.
-- Commit anything else as part of setup. `team:create` commits only the two config files, plus the first commit of a brand-new repo.
+- Commit anything else as part of setup.

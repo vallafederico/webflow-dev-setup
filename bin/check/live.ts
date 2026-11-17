@@ -399,6 +399,34 @@ export function makeLive(options: LiveOptions, deps: LiveDeps): Check {
   };
 }
 
+/** `missing` only when public DNS answers, and has no A record for the name. */
+export type PublicLookup = "exists" | "missing" | "unknown";
+
+async function publicLookup(host: string): Promise<PublicLookup> {
+  try {
+    const response = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+      {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    const answer = (await response.json()) as {
+      Status?: number;
+      Answer?: { type: number }[];
+    };
+    // Cloudflare's zones answer a missing name with NOERROR and no records,
+    // not NXDOMAIN (3). A failed query lets fetch try as usual.
+    if (answer.Status === 3) return "missing";
+    if (answer.Status !== 0) return "unknown";
+    return answer.Answer?.some((record) => record.type === 1)
+      ? "exists"
+      : "missing";
+  } catch {
+    return "unknown";
+  }
+}
+
 /** The host's first A record from Cloudflare's public DNS, or `null`. */
 async function publicAddress(host: string): Promise<string | null> {
   try {
@@ -423,12 +451,27 @@ async function publicAddress(host: string): Promise<string | null> {
  * can, it asks curl to connect to the public address. That happens right
  * after a project's first deploy: a lookup made before the domain existed is
  * cached as "not found" for the zone's negative TTL, 30 minutes on Cloudflare.
+ *
+ * It also never makes that lookup itself. Until public DNS has the host, a
+ * request fails without asking this computer, so waiting for a first deploy
+ * doesn't leave the person's browser unable to open the site for 30 minutes.
  */
 export function fetchPastStaleDns(
-  log: (message: string) => void
+  log: (message: string) => void,
+  lookup: (host: string) => Promise<PublicLookup> = publicLookup
 ): LiveDeps["fetch"] {
   const warned = new Set<string>();
+  const exists = new Set<string>();
   return async (url, init) => {
+    const { hostname: host, protocol: scheme } = new URL(url);
+    if (scheme === "https:" && !exists.has(host)) {
+      const found = await lookup(host);
+      if (found === "missing")
+        throw new Error(
+          `${host} isn't in public DNS yet (the first build creates it)`
+        );
+      if (found !== "unknown") exists.add(host);
+    }
     try {
       return await fetch(url, init);
     } catch (error) {
