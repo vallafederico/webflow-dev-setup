@@ -725,8 +725,7 @@ async function planCloudflare(
     ],
     steps: team
       ? [
-          `Commit and push ${PROJECT_CONFIG_FILE} and ${WRANGLER_FILE} to main.`,
-          `Create the Worker: on the pnpm dev page press "Create on ${team.name}", or open ${team.creatorUrl}/new and sign in with your work email. Nobody needs a Cloudflare login.`,
+          `Create the Worker: run \`pnpm team:create\`, or press "Create on ${team.name}" on the pnpm dev page. Either one commits and pushes ${PROJECT_CONFIG_FILE} and ${WRANGLER_FILE} to main, then opens ${team.creatorUrl}, where you sign in with your work email. Nobody needs a Cloudflare login.`,
           "The first build starts straight away. Run `pnpm check:live` a minute later to confirm it's live.",
           "Run `pnpm dev` and paste the loader it prints into the site's custom code in Webflow. It replaces any loader you pasted before connecting.",
         ]

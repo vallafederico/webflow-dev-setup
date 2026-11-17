@@ -1,6 +1,13 @@
 # Plan: create Cloudflare projects for the team from the dev page
 
-Status: ready to implement once "Setup for the account owners" is done. Nothing here is built yet.
+Status, checked 2026-11-17: built and deployed. Ready for a teammate to test.
+
+- The creator (`itsoffbrand/project-creator`, commit `5bdd37f`) is deployed at `new.itsoffbrand.dev`. Its 38 tests pass. Its `workers.dev` URL returns 404.
+- Access: one application, `project-creator`, on `new.itsoffbrand.dev` (AUD `69f92bfc…`), with one Allow rule, emails ending in `@itsoffbrand.com`. One-time PIN is the only login method. Sessions last 24 hours. One seat is used. The `access-test` application is gone.
+- The creator's `CLOUDFLARE_API_TOKEN` expires 2027-11-11. The `deploy-setup` hand-test token expires 2026-12-11, and the creator doesn't use it.
+- Done check 3 passed on `itsoffbrand/creator-e2e`: `https://creator-e2e.itsoffbrand.dev` serves commit `d73f7c7`. Check 5 passed for the `workers.dev` URL and the Access rule. Checks 4, 6 and 7 are covered by the creator's tests, but haven't been run on the real account.
+- Still open: the ops user (Known limits), the Zero Trust seat limit, and done checks 4, 6 and 7 by someone other than Federico.
+
 
 Setup progress, checked 2026-11-11:
 
@@ -182,7 +189,7 @@ Don't touch live Webflow sites, existing client repos or existing Workers on the
 
 ## Domain takeover after creation
 
-Open decision, from "Prove first" step 8. A build deploys whatever route its repo's `wrangler.jsonc` names, and the build token may edit any route on the zone. So a typo, a copied repo or a bad actor can move a live project's domain to another Worker, and the build reports success. Options:
+Decided: check in the build (`bin/wrangler-routes.ts`, called from `bin/build.ts`). This catches mistakes, not someone who edits the check out. From "Prove first" step 8: A build deploys whatever route its repo's `wrangler.jsonc` names, and the build token may edit any route on the zone. So a typo, a copied repo or a bad actor can move a live project's domain to another Worker, and the build reports success. Options:
 
 - **Accept it.** Everyone with push access is on the team. Mistakes show up as a site serving the wrong bundle, and the log shows which build did it.
 - **Check in the build.** `pnpm build` fails when `wrangler.jsonc` routes name anything other than `<name>.itsoffbrand.dev` for the Worker's own name. This catches mistakes, not someone who edits the check out.
