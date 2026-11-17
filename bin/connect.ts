@@ -74,6 +74,8 @@ export interface ConnectDeps {
   compatibilityDate: () => string;
   /** The GitHub repo behind `origin`, which names a team project. */
   origin: () => { owner: string; repo: string } | null;
+  /** Only say what was written. `team:create` and the dev page print the links and steps themselves. */
+  brief?: boolean;
 }
 
 function createIo(): Io {
@@ -796,6 +798,7 @@ export async function connect(
     env: overrides.env ?? process.env,
     compatibilityDate: overrides.compatibilityDate ?? workerdCompatibilityDate,
     origin: overrides.origin ?? (() => originRepo(cwd)),
+    brief: overrides.brief,
   };
 
   try {
@@ -930,6 +933,7 @@ async function execute(argv: string[], deps: ConnectDeps): Promise<number> {
       ? `Connected "${name}" to ${host}. Wrote ${changed.join(" and ")}.`
       : `Connected "${name}" to ${host}. Nothing changed.`
   );
+  if (deps.brief) return 0;
   for (const line of plan.summary) io.log(line ? `  ${line}` : "");
   io.log(
     `\nNext steps:\n${plan.steps.map((step, i) => `  ${i + 1}. ${step}`).join("\n")}`

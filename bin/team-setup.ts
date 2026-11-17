@@ -171,6 +171,7 @@ export async function prepareTeamProject(
     io,
     run: deps.run,
     origin: () => remote,
+    brief: true,
   });
   if (code !== 0) return fail(422, log.join("\n"));
   await deps
