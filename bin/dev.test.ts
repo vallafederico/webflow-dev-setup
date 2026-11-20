@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -109,5 +110,44 @@ describe("bin/dev.ts", () => {
     expect(html).not.toContain("Loader Script");
     expect(html).toContain("project.config.json is invalid");
     expect(proc?.exitCode).toBeNull();
+  });
+
+  test("switches to another worktree on the same port", async () => {
+    const git = (...args: string[]) =>
+      Bun.spawnSync(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
+        {
+          cwd: dir,
+        }
+      );
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "init");
+    const other = `${dir}-wt`;
+    git("worktree", "add", "-q", "-b", "feat/other", other);
+    writeFileSync(
+      join(other, "src", "app.ts"),
+      'console.log("FROM-OTHER-WORKTREE");\n'
+    );
+    try {
+      await startDev();
+      const res = await fetch(`${ORIGIN}/_dev/target`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: realpathSync(other) }),
+      });
+      expect(res.status).toBe(200);
+      const js = await (await fetch(`${ORIGIN}/app.js`)).text();
+      expect(js).toContain("FROM-OTHER-WORKTREE");
+      expect(js).toContain('"feat/other"');
+      // Without a JSON body (a plain form post from a web page) nothing switches.
+      const form = await fetch(`${ORIGIN}/_dev/target`, {
+        method: "POST",
+        body: "path=/",
+      });
+      expect(form.status).toBe(415);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });

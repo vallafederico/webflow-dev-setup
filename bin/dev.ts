@@ -1,4 +1,4 @@
-import { watch } from "fs";
+import { watch, type FSWatcher } from "fs";
 import { ServerWebSocket } from "bun";
 import { generateResponse } from "./generateResponse";
 import { liveReloadCode } from "./live-reload";
@@ -7,13 +7,61 @@ import { copyPublicToDist } from "./copy-public";
 import { handleConnect } from "./connect-panel";
 import { getBunDefine } from "./public-asset-origin";
 import type { BuildConfig } from "bun";
-import { existsSync } from "fs";
-import { resolve } from "path";
+import { existsSync, rmSync } from "fs";
+import { join, resolve } from "path";
 import { getPageFiles } from "./pages";
 import { readFileSync } from "fs";
+import {
+  checkoutLabel,
+  ensureDeps,
+  listCheckouts,
+  readSavedTarget,
+  saveTarget,
+  type Checkout,
+} from "./dev-target";
 
 let currentBuildResult: any = null;
 const clients = new Set<ServerWebSocket<unknown>>();
+
+/** This checkout. Its bin/ builds, its dist/ is served, its project.config.json is read. */
+const HUB = process.cwd();
+const DIST = join(HUB, "dist");
+
+/** The checkout whose src/ and public/ get built. Switch it with `pnpm dev:use`. */
+let target: Checkout = (() => {
+  const checkouts = listCheckouts(HUB);
+  const saved = readSavedTarget(HUB, checkouts);
+  return (
+    saved ??
+    checkouts.find((c) => c.path === HUB) ?? {
+      path: HUB,
+      branch: null,
+      head: "",
+    }
+  );
+})();
+
+function targetInfo() {
+  return {
+    path: target.path,
+    branch: target.branch,
+    label: checkoutLabel(target),
+    home: target.path === HUB,
+  };
+}
+
+/** Entry points in the target, as absolute paths so the hub can build any checkout. */
+function entrypoints() {
+  const src = join(target.path, "src");
+  const app = ["app.ts", "app.js"].find((f) => existsSync(join(src, f)));
+  return {
+    js: [
+      ...(app ? [join(src, app)] : []),
+      ...getPageFiles(target.path).map((page) => join(src, "pages", page)),
+    ],
+    css: CONFIG.css.entrypoints.map((p) => join(target.path, p)),
+  };
+}
 
 // Add SSL configuration
 const useSSL = process.env.USE_SSL === "true";
@@ -47,15 +95,19 @@ async function rebuildFiles() {
   console.log("🔄 Rebuilding...");
   try {
     // Build JS files
+    const entries = entrypoints();
     const result = await Bun.build({
       ...(CONFIG.bun as BuildConfig),
+      entrypoints: entries.js,
+      root: join(target.path, "src"),
+      outdir: DIST,
       define: getBunDefine(),
     });
 
     // Build CSS files separately
     const cssResult = await Bun.build({
-      entrypoints: CONFIG.css.entrypoints,
-      outdir: "dist",
+      entrypoints: entries.css,
+      outdir: DIST,
       experimentalCss: true,
       sourcemap: "external",
       target: "browser",
@@ -77,16 +129,17 @@ async function rebuildFiles() {
                   .replace("PORT_NUMBER", CONFIG.SERVE_PORT.toString())
                   .replace("ORIGIN_URL", liveReloadUrls)
                   .replace("WS_PROTOCOL", wsProtocol)
+                  .replace("TARGET_LABEL", JSON.stringify(targetInfo().label))
               : "")
         );
       }
     }
 
-    await copyPublicToDist();
+    await copyPublicToDist(target.path, DIST);
 
     currentBuildResult = { outputs: [...result.outputs, ...cssResult.outputs] };
     clients.forEach((client) => client.send("reload"));
-    console.log("✅ Build complete");
+    console.log(`✅ Build complete (${checkoutLabel(target)})`);
   } catch (error) {
     console.error("❌ Build failed:", error);
 
@@ -112,6 +165,10 @@ const server = Bun.serve({
       return;
     }
 
+    if (url.pathname === "/_dev/target") {
+      return handleTarget(req, self.requestIP(req)?.address);
+    }
+
     if (url.pathname.startsWith("/_connect")) {
       return handleConnect(req, {
         ip: self.requestIP(req)?.address,
@@ -119,7 +176,13 @@ const server = Bun.serve({
       });
     }
 
-    return generateResponse(url.pathname, currentBuildResult?.outputs || []);
+    return generateResponse(url.pathname, currentBuildResult?.outputs || [], {
+      target: targetInfo(),
+      checkouts: listCheckouts(HUB).map((c) => ({
+        path: c.path,
+        label: checkoutLabel(c),
+      })),
+    });
   },
   websocket: {
     open(ws: ServerWebSocket<unknown>) {
@@ -138,35 +201,87 @@ console.log(
   }`
 );
 
-// Watch for changes and only rebuild
-watch("src", { recursive: true }, async (event, filename) => {
-  if (!filename) return;
+let watcher: FSWatcher | undefined;
 
-  console.log(`File ${filename} has been ${event}`);
+/** Rebuilds on any change under the target's src/, including a `git switch` there. */
+function watchTarget() {
+  watcher?.close();
+  const src = join(target.path, "src");
+  if (!existsSync(src)) return;
+  watcher = watch(src, { recursive: true }, async (event, filename) => {
+    if (!filename) return;
+    console.log(`File ${filename} has been ${event}`);
+    try {
+      await rebuildFiles();
+    } catch (error) {
+      console.error("❌ Build failed:", error);
+      // Don't crash the server, just log the error
+    }
+  });
+}
 
-  // If the change is in the pages directory, we need to update the page list
-  if (filename.startsWith("pages/")) {
-    // Update the CONFIG.bun.entrypoints with the new page list
-    const appFile = existsSync(resolve("src/app.ts"))
-      ? "src/app.ts"
-      : existsSync(resolve("src/app.js"))
-        ? "src/app.js"
-        : null;
+let switching = false;
 
-    const pages = getPageFiles().map((page) => {
-      return `src/pages/${page}`;
+/** Builds another checkout on the same port, then reloads every open page. */
+async function switchTarget(next: Checkout) {
+  await ensureDeps(next.path);
+  target = next;
+  saveTarget(HUB, next.path);
+  console.log(`🔀 Serving ${checkoutLabel(next)} (${next.path})`);
+  watchTarget();
+  // The last checkout's page files would otherwise still be served.
+  rmSync(DIST, { recursive: true, force: true });
+  currentBuildResult = null;
+  await rebuildFiles();
+}
+
+function json(body: unknown, status = 200) {
+  return Response.json(body, { status });
+}
+
+/**
+ * GET: the current target and every worktree. POST {"path"}: switch to it.
+ * Loopback only, and POST needs a JSON body, so a web page can't trigger a
+ * switch without a CORS preflight this server never answers.
+ */
+async function handleTarget(req: Request, ip: string | undefined) {
+  if (!ip || !/^(127\.|::1$|::ffff:127\.)/.test(ip)) {
+    return json({ error: "Only from this machine." }, 403);
+  }
+  const checkouts = listCheckouts(HUB);
+  if (req.method === "GET") {
+    return json({
+      target: targetInfo(),
+      checkouts: checkouts.map((c) => ({ ...c, label: checkoutLabel(c) })),
     });
-
-    CONFIG.bun.entrypoints = [...(appFile ? [appFile] : []), ...pages];
   }
-
+  if (req.method !== "POST") return json({ error: "GET or POST." }, 405);
+  if (!req.headers.get("content-type")?.includes("application/json")) {
+    return json({ error: "Send a JSON body." }, 415);
+  }
+  const body = (await req.json().catch(() => null)) as { path?: string } | null;
+  const next = checkouts.find((c) => c.path === resolve(body?.path ?? ""));
+  if (!next) {
+    return json({ error: `Not a worktree of this repo: ${body?.path}` }, 404);
+  }
+  if (switching) return json({ error: "A switch is already running." }, 409);
+  switching = true;
   try {
-    await rebuildFiles();
+    await switchTarget(next);
+    return json({ target: targetInfo() });
   } catch (error) {
-    console.error("❌ Build failed:", error);
-    // Don't crash the server, just log the error
+    const message = error instanceof Error ? error.message : String(error);
+    return json({ target: targetInfo(), error: message }, 500);
+  } finally {
+    switching = false;
   }
-});
+}
+
+if (target.path !== HUB) {
+  console.log(`🔀 Serving ${checkoutLabel(target)} (${target.path})`);
+  await ensureDeps(target.path);
+}
+watchTarget();
 
 // Initial build
 rebuildFiles();

@@ -181,7 +181,42 @@ function readConfigSafe(): {
   }
 }
 
-function generateIndexHtml(outputs: BuildOutput[]) {
+/** Which checkout the dev server builds, and the ones it can switch to. */
+export interface DevTargetView {
+  target: { path: string; label: string; home: boolean };
+  checkouts: { path: string; label: string }[];
+}
+
+function targetPanelHtml(view: DevTargetView | undefined): string {
+  if (!view || view.checkouts.length < 2) return "";
+  const options = view.checkouts
+    .map(
+      (c) =>
+        `<option value="${escapeHtml(c.path)}"${c.path === view.target.path ? " selected" : ""}>${escapeHtml(c.label)} · ${escapeHtml(c.path)}</option>`
+    )
+    .join("");
+  return `<div class="target-panel">
+          <label>Serving <select id="dev-target">${options}</select></label>
+          <span id="dev-target-status" class="tag">Same port, so the loader in Webflow doesn't change. <code>pnpm dev:use &lt;branch&gt;</code> does the same.</span>
+        </div>
+        <script>
+          document.getElementById('dev-target').addEventListener('change', async (e) => {
+            const status = document.getElementById('dev-target-status');
+            e.target.disabled = true;
+            status.textContent = 'Switching and building...';
+            const res = await fetch('/_dev/target', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ path: e.target.value }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (res.ok) location.reload();
+            else { status.textContent = body.error || 'Switch failed'; e.target.disabled = false; }
+          });
+        </script>`;
+}
+
+function generateIndexHtml(outputs: BuildOutput[], view?: DevTargetView) {
   const { config, error: configError } = readConfigSafe();
   const hasConfig = config !== null;
   const deployUrl = config?.deployUrl ?? "";
@@ -371,6 +406,13 @@ function generateIndexHtml(outputs: BuildOutput[]) {
           .config-notice .close:hover {
             color: var(--text-color);
           }
+          .target-panel {
+            background-color: var(--code-bg);
+            border-radius: 4px;
+            padding: 0.75rem 1rem;
+            margin-bottom: 1.5rem;
+          }
+          .target-panel select { font: inherit; max-width: 100%; }
 ${PANEL_CSS}        </style>
         <script>
           document.addEventListener('DOMContentLoaded', () => {
@@ -398,6 +440,7 @@ ${PANEL_CSS}        </style>
         </script>
       </head>
       <body>
+        ${targetPanelHtml(view)}
         ${config ? connectedPanelHtml(config) : configError ? "" : connectFormHtml()}
 
         ${
@@ -433,7 +476,11 @@ ${PANEL_CSS}        </style>
   `;
 }
 
-export function generateResponse(filePath: string, outputs: BuildOutput[]) {
+export function generateResponse(
+  filePath: string,
+  outputs: BuildOutput[],
+  view?: DevTargetView
+) {
   // Ignore favicon requests
   if (filePath === "/favicon.ico") {
     return new Response(null, { status: 204 });
@@ -441,7 +488,7 @@ export function generateResponse(filePath: string, outputs: BuildOutput[]) {
 
   // Serve index page
   if (filePath === "/") {
-    const html = generateIndexHtml(outputs);
+    const html = generateIndexHtml(outputs, view);
     return new Response(html, {
       headers: { "Content-Type": "text/html" },
     });

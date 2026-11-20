@@ -178,3 +178,6 @@ certs/
 
 # macOS marker that keeps Spotlight out of a folder
 .metadata_never_index
+
+# Which worktree `pnpm dev` serves (pnpm dev:use)
+.dev-target

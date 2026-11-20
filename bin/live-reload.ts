@@ -1,5 +1,6 @@
 export const liveReloadCode = `
 (() => {
+  console.info('[dev] serving', TARGET_LABEL);
   const origins = ORIGIN_URL;
   const wsUrls = Array.isArray(origins) 
     ? origins.map(origin => {

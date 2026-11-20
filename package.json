@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev": "bun --watch run bin/dev.ts",
+    "dev:use": "bun run bin/dev-use.ts",
     "bundle": "NODE_ENV=production bun run bin/build.ts",
     "build": "NODE_ENV=production bun run bin/build.ts",
     "api": "bun --watch run bin/api.ts",

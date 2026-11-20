@@ -3,14 +3,17 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 /** Merge `public/` into `dist/` root so files are served at `/…` (not `/public/…`). */
-export async function copyPublicToDist(): Promise<void> {
-  if (!existsSync("public")) return;
+export async function copyPublicToDist(
+  root = process.cwd(),
+  distRoot = join(process.cwd(), "dist")
+): Promise<void> {
+  const publicDir = join(root, "public");
+  if (!existsSync(publicDir)) return;
 
   console.log("\n📁 Copying public assets to dist root...");
-  const entries = await readdir("public", { withFileTypes: true });
-  const distRoot = join(process.cwd(), "dist");
+  const entries = await readdir(publicDir, { withFileTypes: true });
   for (const entry of entries) {
-    await cp(join("public", entry.name), join(distRoot, entry.name), {
+    await cp(join(publicDir, entry.name), join(distRoot, entry.name), {
       recursive: true,
     });
   }

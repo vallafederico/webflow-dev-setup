@@ -32,6 +32,7 @@ Run all of these through pnpm, which calls the project's own Bun. See [Use pnpm,
 | Command | Runs | What it does |
 |---|---|---|
 | `pnpm dev` | `bin/dev.ts` | Dev server with live reload, and the loader script on its index page |
+| `pnpm dev:use [worktree]` | `bin/dev-use.ts` | Points the running dev server at another git worktree, on the same port. See [Worktrees](./worktrees.md) |
 | `pnpm api` | `bin/api.ts` | Local API server |
 | `pnpm all` | `bin/all.ts` | `pnpm dev` and `pnpm api` together |
 | `pnpm build`, `pnpm bundle` | `bin/build.ts` | Production build into `dist/` |

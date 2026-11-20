@@ -25,6 +25,8 @@ This project is a custom development environment for Webflow, using a modular Ja
 
 Run everything through pnpm: `pnpm i`, `pnpm dev`, `pnpm build`, `pnpm check`. Bun is the bundler and runtime those scripts call, at the version the lockfile pins. No global Bun is needed.
 
+To show a worktree's changes in Webflow, don't start a second dev server: the loader only knows port 6545. With `pnpm dev` running in the main checkout, run `pnpm dev:use .` from the worktree (or `pnpm dev:use <branch>`). The `webflow-worktree-preview` skill has the details.
+
 To host an Off+Brand project (any project with `team.config.json`), run `pnpm team:create --json`, give the person the `creatorUrl` to confirm with their email code, then run `pnpm check:live --timeout 10m` and `pnpm loader`. A person can run plain `pnpm team:create`, which does it all in one go and waits for their click. No Cloudflare login or token is ever needed. The `offbrand-team-setup` skill has the details.
 
 Never run `bun install`, `bun add` or `bun <script>`. `bun install` replaces packages in `node_modules` and writes a `bun.lock`, and `pnpm i` then reports "Already up to date" without repairing them, so `tsc` fails with errors about `undici-types`. To recover, delete `bun.lock` and `node_modules`, then run `pnpm i --frozen-lockfile`.

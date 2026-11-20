@@ -1,8 +1,8 @@
 import { readdirSync, existsSync } from "fs";
 import { join } from "path";
 
-export function getPageFiles(): string[] {
-  const pagesDir = join(process.cwd(), "src", "pages");
+export function getPageFiles(root = process.cwd()): string[] {
+  const pagesDir = join(root, "src", "pages");
 
   // First check if the directory exists
   if (!existsSync(pagesDir)) {
