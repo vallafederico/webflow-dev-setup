@@ -1,0 +1,9 @@
+Set up a new Off+Brand Webflow project called: <project-name>
+
+Read this file in full before running anything, then follow it step by step:
+https://raw.githubusercontent.com/vallafederico/webflow-dev-setup/main/.claude/skills/offbrand-new-project/SKILL.md
+(If you can't open web pages, fetch it with: curl -fsSL <that url>)
+
+It scaffolds the project from https://github.com/vallafederico/webflow-dev-setup, creates its private repo in the itsoffbrand GitHub org, deploys it to https://<project-name>.itsoffbrand.dev on the team's Cloudflare account, and starts the local dev server. You run all the commands. Ask me before anything that needs my password, and give me the one link I need to confirm with the code sent to my @itsoffbrand.com email.
+
+What I have: a computer with a terminal, an @itsoffbrand.com email, and a GitHub account in the itsoffbrand org.

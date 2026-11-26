@@ -27,7 +27,7 @@ Run everything through pnpm: `pnpm i`, `pnpm dev`, `pnpm build`, `pnpm check`. B
 
 To show a worktree's changes in Webflow, don't start a second dev server: the loader only knows port 6545. With `pnpm dev` running in the main checkout, run `pnpm dev:use .` from the worktree (or `pnpm dev:use <branch>`). The `webflow-worktree-preview` skill has the details.
 
-To host an Off+Brand project (any project with `team.config.json`), run `pnpm team:create --json`, give the person the `creatorUrl` to confirm with their email code, then run `pnpm check:live --timeout 10m` and `pnpm loader`. A person can run plain `pnpm team:create`, which does it all in one go and waits for their click. No Cloudflare login or token is ever needed. The `offbrand-team-setup` skill has the details.
+To host an Off+Brand project (any project with `team.config.json`), run `pnpm team:create --json`, give the person the `creatorUrl` to confirm with their email code, then run `pnpm check:live --timeout 10m` and `pnpm loader`. A person can run plain `pnpm team:create`, which does it all in one go and waits for their click. No Cloudflare login or token is ever needed. The `offbrand-team-setup` skill has the details. To start a new Off+Brand project from this starter, from scaffold to live, follow the `offbrand-new-project` skill: it's what `NEW-PROJECT.txt` points agents at.
 
 Never run `bun install`, `bun add` or `bun <script>`. `bun install` replaces packages in `node_modules` and writes a `bun.lock`, and `pnpm i` then reports "Already up to date" without repairing them, so `tsc` fails with errors about `undici-types`. To recover, delete `bun.lock` and `node_modules`, then run `pnpm i --frozen-lockfile`.
 

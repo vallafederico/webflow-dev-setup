@@ -4,6 +4,10 @@
 
 _Technically part of [TheCodeFlowCo](https://www.thecodeflow.co/) lessons but was too good not to share 👀._
 
+## New Off+Brand project, with an agent
+
+Copy [`NEW-PROJECT.txt`](./NEW-PROJECT.txt) into Claude Code, Codex or Cursor, and replace `<project-name>`. The agent scaffolds the project, creates its repo in the `itsoffbrand` org, deploys it to `https://<project-name>.itsoffbrand.dev` and starts the dev server. You confirm one link with the code sent to your `@itsoffbrand.com` email. You need a GitHub account in the `itsoffbrand` org, Node 22.13 or newer and pnpm. The steps the agent follows are in [`.claude/skills/offbrand-new-project/SKILL.md`](./.claude/skills/offbrand-new-project/SKILL.md).
+
 ## Quick Start
 
 ```bash
