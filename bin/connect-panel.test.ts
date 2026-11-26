@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discoverCloudflare, handleConnect } from "./connect-panel";
 import type { Runner } from "./connect";
+import type { HostAnswer } from "./check/dns";
 
 const ORIGIN = "http://localhost:6545";
 const TOKEN = "secret-wrangler-token";
@@ -185,5 +186,36 @@ describe("discoverCloudflare", () => {
     expect(info.accountId).toBe(ACCOUNT);
     expect(info.subdomain).toBeNull();
     expect(info.domains).toEqual([]);
+  });
+});
+
+describe("the DNS lookup for the live status", () => {
+  const ask = (
+    host: string,
+    lookup: (host: string) => Promise<HostAnswer> = async () => ({
+      state: "exists",
+      address: "1.2.3.4",
+    })
+  ) =>
+    handleConnect(
+      new Request(`${ORIGIN}/_connect/dns?host=${encodeURIComponent(host)}`, {
+        headers: { host: "localhost:6545" },
+      }),
+      { cwd: dir, ip: "127.0.0.1", onConnected: async () => {}, lookup }
+    );
+
+  test("answers through the dev server, not the browser's DNS", async () => {
+    const asked: string[] = [];
+    const response = await ask("acme.itsoffbrand.dev", async (host: string) => {
+      asked.push(host);
+      return { state: "missing" as const, address: null };
+    });
+    expect(await response.json()).toEqual({ state: "missing" });
+    expect(asked).toEqual(["acme.itsoffbrand.dev"]);
+  });
+
+  test("refuses anything that isn't a host name", async () => {
+    expect((await ask("http://evil.example/x")).status).toBe(400);
+    expect((await ask("")).status).toBe(400);
   });
 });

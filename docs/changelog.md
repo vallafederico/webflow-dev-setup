@@ -18,6 +18,10 @@
 - **Raf timing**: Raf now passes `time` and `deltaTime` in seconds; previously the two were swapped and `time` was mis-scaled.
 - **Docs say Taxi is opt-in**, with the steps to enable it. It was already off in the template.
 
+### Fixed
+
+- **A new project's first deploy shows up as soon as it's live.** `pnpm check:live`, `pnpm loader`, `pnpm team:create` and the dev page asked public DNS whether the domain existed yet. Public DNS remembers "not found" for 30 minutes, so they could keep waiting long after the build finished. They now ask the domain's own nameservers, which don't cache.
+
 ---
 
 ## [Unreleased] - 2026-10-06

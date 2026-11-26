@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { readProjectConfig } from "../project-config";
 import { exitCodeFor, runChecks, toHuman, toJson } from "./index";
+import { lookupHost, type PublicLookup } from "./dns";
 import { exec } from "./tools";
 import { type Check, type Finding, ToolFailure, toResult } from "./types";
 
@@ -399,51 +400,15 @@ export function makeLive(options: LiveOptions, deps: LiveDeps): Check {
   };
 }
 
-/** `missing` only when public DNS answers, and has no A record for the name. */
-export type PublicLookup = "exists" | "missing" | "unknown";
+export type { PublicLookup } from "./dns";
 
 async function publicLookup(host: string): Promise<PublicLookup> {
-  try {
-    const response = await fetch(
-      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
-      {
-        headers: { accept: "application/dns-json" },
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-    const answer = (await response.json()) as {
-      Status?: number;
-      Answer?: { type: number }[];
-    };
-    // Cloudflare's zones answer a missing name with NOERROR and no records,
-    // not NXDOMAIN (3). A failed query lets fetch try as usual.
-    if (answer.Status === 3) return "missing";
-    if (answer.Status !== 0) return "unknown";
-    return answer.Answer?.some((record) => record.type === 1)
-      ? "exists"
-      : "missing";
-  } catch {
-    return "unknown";
-  }
+  return (await lookupHost(host)).state;
 }
 
-/** The host's first A record from Cloudflare's public DNS, or `null`. */
+/** The host's first A record, from DNS this computer doesn't cache, or `null`. */
 async function publicAddress(host: string): Promise<string | null> {
-  try {
-    const response = await fetch(
-      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
-      {
-        headers: { accept: "application/dns-json" },
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-    const answer = (await response.json()) as {
-      Answer?: { type: number; data: string }[];
-    };
-    return answer.Answer?.find((record) => record.type === 1)?.data ?? null;
-  } catch {
-    return null;
-  }
+  return (await lookupHost(host)).address;
 }
 
 /**

@@ -23,6 +23,10 @@ import {
   type TeamConfig,
 } from "./team";
 import { prepareTeamProject } from "./team-setup";
+import { type HostAnswer, lookupHost } from "./check/dns";
+
+const HOSTNAME =
+  /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
 const API = "https://api.cloudflare.com/client/v4";
 const RUN_TIMEOUT_MS = 30_000;
@@ -49,6 +53,8 @@ export interface PanelContext {
   /** One-use states for the creator's redirect back. Shared by default. */
   states?: Map<string, PendingState>;
   now?: () => number;
+  /** Looks a host up without this computer's DNS cache. */
+  lookup?: (host: string) => Promise<HostAnswer>;
 }
 
 export interface PendingState {
@@ -361,6 +367,13 @@ export async function handleConnect(
   if (url.pathname === "/_connect/created" && req.method === "GET") {
     return created(url, ctx, cwd);
   }
+  if (url.pathname === "/_connect/dns" && req.method === "GET") {
+    const host = url.searchParams.get("host") ?? "";
+    if (!HOSTNAME.test(host))
+      return Response.json({ error: "Not a host name" }, { status: 400 });
+    const { state } = await (ctx.lookup ?? lookupHost)(host);
+    return Response.json({ state });
+  }
   if (url.pathname === "/_connect/cloudflare" && req.method === "GET") {
     return Response.json(
       await discoverCloudflare(
@@ -471,15 +484,16 @@ export function connectedPanelHtml(
 
               var live = document.querySelector("#project [data-live]");
               var create = document.querySelector("#project [data-create]");
-              // Ask public DNS first: looking up a domain that doesn't exist yet
-              // makes this computer remember "not found" for 30 minutes.
+              // Ask the dev server, which asks the domain's own nameservers.
+              // A browser lookup before the domain exists makes this computer
+              // remember "not found" for 30 minutes, and so does public DNS.
               var host = ${JSON.stringify(new URL(config.deployUrl).hostname)};
               var justCreated = ${JSON.stringify(recentlyCreated.has(config.name))};
               var started = Date.now();
               function resolves() {
-                return fetch("https://cloudflare-dns.com/dns-query?name=" + host + "&type=A", { headers: { accept: "application/dns-json" }, cache: "no-store" })
+                return fetch("/_connect/dns?host=" + encodeURIComponent(host), { cache: "no-store" })
                   .then(function (response) { return response.json(); })
-                  .then(function (answer) { return Boolean(answer.Answer && answer.Answer.length); })
+                  .then(function (answer) { return answer.state !== "missing"; })
                   .catch(function () { return true; });
               }
               function waiting(text) {
