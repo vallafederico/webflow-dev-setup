@@ -122,7 +122,7 @@ The build writes `dist/_headers` (the same CORS rules and `.glb`/`.gltf` content
 
 A build with no `project.config.json` fails on Workers Builds, because it would otherwise ship bundles with no origin for `public/` files.
 
-`.tool-versions` lists only Node, at a version the build image already has. Workers Builds installs everything in that file, and a pnpm line there, or a Node version the image lacks, failed the build while installing tools. pnpm comes from `packageManager` through Corepack instead.
+There's no `.tool-versions` in the repo, and `.gitignore` keeps a local one out. Workers Builds installs everything that file lists, and a pnpm line there, or a Node version the build image lacks, failed the build while installing tools. Without it the build image's own Node is used, and pnpm comes from `packageManager` through Corepack.
 
 Confirmed on real Workers Builds pushes (2026-11-11): the default build token creates the custom domain, Workers Builds runs the pnpm version in `packageManager`, it accepts the generated `main`, and a branch push serves that branch's bundle at `<branch>-<name>.<workers.dev subdomain>.workers.dev`.
 
