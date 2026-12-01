@@ -181,3 +181,7 @@ certs/
 
 # Which worktree `pnpm dev` serves (pnpm dev:use)
 .dev-target
+
+# Version managers (asdf, mise). Not committed: Workers Builds installs
+# whatever it lists, and failed on versions its image lacks
+.tool-versions
