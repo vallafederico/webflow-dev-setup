@@ -22,10 +22,10 @@ importers:
         specifier: 2.6.4
         version: 2.6.4
       bun:
-        specifier: ^1.1.45
+        specifier: 1.3.14
         version: 1.3.14
       bun-types:
-        specifier: latest
+        specifier: 1.4.4
         version: 1.4.4
       mkcert:
         specifier: ^3.2.0

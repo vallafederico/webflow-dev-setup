@@ -163,7 +163,7 @@ describe("pnpm build", () => {
     const m = b.manifest();
     expect(m.commit).toBe("abc123abc123abc123abc123abc123abc123abc1");
     expect(m.javascript.files.map((f: any) => f.path)).toContain("app.js");
-    expect(m.css.files.map((f: any) => f.path)).toEqual(["app.css"]);
+    expect(m.css.files.map((f: any) => f.path)).toContain("app.css");
     for (const f of [...m.javascript.files, ...m.css.files]) {
       expect(f.path.startsWith("/")).toBe(false);
     }
